@@ -89,6 +89,8 @@ final class CloudControl {
 			// Packed here, while nothing else can touch the folder; only the upload goes to the background.
 			WorldPackage.pack(world, packed, room.worldKey());
 			toast("Отправляю мир в облако...", "Не закрывай игру.");
+			// So the fetch screen already has the code of the world just played.
+			JoinCodeScreen.rememberRoomCode(room.code());
 			QUEUE.execute(() -> upload(packed, world, room));
 		} catch (IOException | IllegalArgumentException e) {
 			WorldLink.LOGGER.error("Could not pack the world", e);
@@ -130,6 +132,7 @@ final class CloudControl {
 						say.accept("Открой " + url + "\nи введи код " + userCode + " (скопирован).");
 					});
 				}
+				WorldLink.LOGGER.info("Looking for the world in the cloud");
 				say.accept("Проверяю облако...");
 				Path saves = mc.getLevelSource().getBaseDir();
 				Path world = findWorld(saves, room);

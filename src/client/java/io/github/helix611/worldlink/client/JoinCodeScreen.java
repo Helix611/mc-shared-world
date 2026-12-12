@@ -160,6 +160,9 @@ final class JoinCodeScreen extends Screen {
 
 	private void fetchWorld() {
 		if (typedCode.trim().isEmpty()) {
+			cloudStatus = "Сначала вставь код мира (WL-...) в поле, потом нажми кнопку.";
+			state = State.CLOUD;
+			rebuildWidgets();
 			return;
 		}
 		cloudStatus = "Связываюсь с Google...";
@@ -195,7 +198,7 @@ final class JoinCodeScreen extends Screen {
 		}
 	}
 
-	private static void rememberRoomCode(String code) {
+	static void rememberRoomCode(String code) {
 		try {
 			Files.writeString(lastRoomFile(), code);
 		} catch (IOException e) {
