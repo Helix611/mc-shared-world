@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "worldlink",
+	"version": "${version}",
+	"name": "WorldLink",
+	"description": "Play a shared world with friends without a server: direct connection between players, world saved in the cloud.",
+	"authors": [
+		"Helix611"
+	],
+	"license": "All-Rights-Reserved",
+	"icon": "assets/worldlink/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"io.github.helix611.worldlink.WorldLink"
+		],
+		"client": [
+			"io.github.helix611.worldlink.client.WorldLinkClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
