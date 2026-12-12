@@ -39,6 +39,10 @@ public class WorldLinkClient implements ClientModInitializer {
 							ctx.getSource().sendFeedback(Component.literal("Друзья больше не смогут зайти по коду."));
 							return 1;
 						}))
+						.then(ClientCommands.literal("cloud").executes(ctx -> {
+							CloudControl.enable(ctx.getSource());
+							return 1;
+						}))
 						.then(ClientCommands.literal("netcheck").executes(ctx -> {
 							runNetCheck(ctx.getSource());
 							return 1;
@@ -53,6 +57,7 @@ public class WorldLinkClient implements ClientModInitializer {
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> HostControl.stop());
+		ServerLifecycleEvents.SERVER_STOPPED.register(CloudControl::worldClosed);
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> JoinCodeScreen.leftGame());
 	}
 

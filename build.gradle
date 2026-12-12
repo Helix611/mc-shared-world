@@ -38,6 +38,38 @@ processResources {
 	filesMatching("fabric.mod.json") {
 		expand "version": version
 	}
+
+	// OAuth client for cloud saves. Not in git; without it the build works but has no cloud.
+	from(rootDir) {
+		include "google-client.json"
+	}
+}
+
+// Packs, encrypts and restores a made-up world: gradlew worldTest
+tasks.register('worldTest', JavaExec) {
+	group = 'worldlink'
+	description = 'Checks world packing and encryption.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'io.github.helix611.worldlink.cloud.WorldPackageSelfTest'
+	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+}
+
+// Shares a made-up world between two folders through Drive: gradlew cloudTest
+tasks.register('cloudTest', JavaExec) {
+	group = 'worldlink'
+	description = 'Checks cloud saves and the stale-world protection.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'io.github.helix611.worldlink.cloud.CloudSelfTest'
+	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+}
+
+// Signs in to Google and round-trips a test file on Drive: gradlew driveTest
+tasks.register('driveTest', JavaExec) {
+	group = 'worldlink'
+	description = 'Checks Google sign-in and Drive upload/download.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'io.github.helix611.worldlink.cloud.DriveSelfTest'
+	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
 }
 
 tasks.withType(JavaCompile).configureEach {

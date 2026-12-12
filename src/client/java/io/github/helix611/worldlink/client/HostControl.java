@@ -20,6 +20,8 @@ import net.minecraft.world.level.storage.LevelResource;
 
 /** The host's side in game: opens the world and hands out the code. */
 final class HostControl {
+	static final String CODE_FILE = "worldlink.txt";
+
 	private static TunnelHost host;
 	private static Room room;
 	private static boolean starting;
@@ -49,7 +51,7 @@ final class HostControl {
 		int port = server.getPort();
 		Room worldRoom;
 		try {
-			worldRoom = loadRoom(server.getWorldPath(LevelResource.ROOT).resolve("worldlink.txt"));
+			worldRoom = loadRoom(server.getWorldPath(LevelResource.ROOT).resolve(CODE_FILE));
 		} catch (IOException e) {
 			WorldLink.LOGGER.error("Could not read the world code", e);
 			source.sendError(Component.literal("Не получилось прочитать код мира: " + e.getMessage()));
@@ -96,7 +98,7 @@ final class HostControl {
 	}
 
 	/** The world keeps its code in its own folder, so it stays the same and moves with the world. */
-	private static Room loadRoom(Path file) throws IOException {
+	static Room loadRoom(Path file) throws IOException {
 		if (Files.exists(file)) {
 			try {
 				return Room.parse(Files.readString(file));

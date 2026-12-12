@@ -28,7 +28,15 @@ public final class Room {
 	private final String topic;
 	private final SecretKeySpec key;
 
+	private final SecretKeySpec worldKey;
+
+	/** Encrypts the world's copy in the cloud. Not the same key as the one for messages. */
+	public SecretKeySpec worldKey() {
+		return worldKey;
+	}
+
 	private Room(String body) {
+		worldKey = new SecretKeySpec(hash("world:" + body), "AES");
 		StringBuilder pretty = new StringBuilder(PREFIX);
 		for (int i = 0; i < LENGTH; i += 5) {
 			pretty.append('-').append(body, i, i + 5);

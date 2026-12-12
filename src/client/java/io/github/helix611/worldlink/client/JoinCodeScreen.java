@@ -19,7 +19,7 @@ import net.minecraft.network.chat.Component;
 
 /** The guest's side: paste the host's code, send back the reply code, and join when the link is up. */
 final class JoinCodeScreen extends Screen {
-	private enum State { ENTER_CODE, PREPARING, WAITING_FOR_HOST, FAILED }
+	private enum State { ENTER_CODE, PREPARING, WAITING_FOR_HOST, CLOUD, FAILED }
 
 	private static final int WIDTH = 300;
 
@@ -30,6 +30,7 @@ final class JoinCodeScreen extends Screen {
 	private volatile State state = State.ENTER_CODE;
 	private State shown;
 	private volatile String error = "";
+	private String cloudStatus = "";
 	private String typedCode = lastRoomCode();
 	private TunnelGuest guest;
 
@@ -64,6 +65,13 @@ final class JoinCodeScreen extends Screen {
 						.bounds(x, y + 44, WIDTH / 2 - 2, 20).build());
 				addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
 						.bounds(x + WIDTH / 2 + 2, y + 44, WIDTH / 2 - 2, 20).build());
+				addRenderableWidget(Button.builder(Component.literal("Скачать мир из облака"), b -> fetchWorld())
+						.bounds(x, y + 68, WIDTH, 20).build());
+			}
+			case CLOUD -> {
+				text(Component.literal(cloudStatus), y);
+				addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
+						.bounds(x, y + 40, WIDTH, 20).build());
 			}
 			case PREPARING -> text(Component.literal("Ищу друга и подключаюсь..."), y);
 			case WAITING_FOR_HOST -> {
@@ -148,6 +156,21 @@ final class JoinCodeScreen extends Screen {
 				join(g);
 			}));
 		}));
+	}
+
+	private void fetchWorld() {
+		if (typedCode.trim().isEmpty()) {
+			return;
+		}
+		cloudStatus = "Связываюсь с Google...";
+		state = State.CLOUD;
+		rebuildWidgets();
+		CloudControl.fetch(typedCode.trim(), status -> {
+			cloudStatus = status;
+			if (minecraft.gui.screen() == this && state == State.CLOUD) {
+				rebuildWidgets();
+			}
+		});
 	}
 
 	private void join(TunnelGuest g) {
