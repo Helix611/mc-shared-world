@@ -54,6 +54,11 @@ public final class GoogleAuth {
 		return Files.exists(tokenFile);
 	}
 
+	/** The long-lived access, to hand to a friend. */
+	public String refreshToken() throws IOException {
+		return Files.readString(tokenFile).trim();
+	}
+
 	/** Blocks until the player has entered the code. {@code showCode} gets the page address and the code. */
 	public void signIn(BiConsumer<String, String> showCode) throws IOException, InterruptedException {
 		JsonObject device = post(DEVICE_URL, Map.of("client_id", clientId, "scope", SCOPE));

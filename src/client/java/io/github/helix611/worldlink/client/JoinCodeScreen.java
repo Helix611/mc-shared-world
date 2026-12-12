@@ -39,6 +39,11 @@ final class JoinCodeScreen extends Screen {
 		this.parent = parent;
 	}
 
+	/** True while playing in a world joined with this code. */
+	static boolean joinedWith(String roomCode) {
+		return current != null && lastRoomCode().equals(roomCode);
+	}
+
 	static void leftGame() {
 		if (current != null) {
 			current.close();

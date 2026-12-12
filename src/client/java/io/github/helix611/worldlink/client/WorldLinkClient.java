@@ -8,6 +8,8 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -43,6 +45,11 @@ public class WorldLinkClient implements ClientModInitializer {
 							CloudControl.enable(ctx.getSource());
 							return 1;
 						}))
+						.then(ClientCommands.literal("trust")
+								.then(ClientCommands.argument("name", StringArgumentType.word()).executes(ctx -> {
+									CloudControl.trust(ctx.getSource(), StringArgumentType.getString(ctx, "name"));
+									return 1;
+								})))
 						.then(ClientCommands.literal("netcheck").executes(ctx -> {
 							runNetCheck(ctx.getSource());
 							return 1;
@@ -58,6 +65,10 @@ public class WorldLinkClient implements ClientModInitializer {
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> HostControl.stop());
 		ServerLifecycleEvents.SERVER_STOPPED.register(CloudControl::worldClosed);
+		ServerLifecycleEvents.SERVER_STARTED.register(CloudControl::opened);
+
+		PayloadTypeRegistry.clientboundPlay().register(AccessPayload.TYPE, AccessPayload.CODEC);
+		ClientPlayNetworking.registerGlobalReceiver(AccessPayload.TYPE, (payload, context) -> CloudControl.received(payload));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> JoinCodeScreen.leftGame());
 	}
 

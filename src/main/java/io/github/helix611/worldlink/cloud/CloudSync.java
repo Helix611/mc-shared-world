@@ -70,6 +70,19 @@ public final class CloudSync {
 		return Upload.SAVED;
 	}
 
+	/** Stores a packed world beside the main copy without touching it. */
+	public Upload uploadCopy(Path packed, Room room) throws IOException, InterruptedException {
+		conflictName = "worldlink-" + id(room) + "-conflict-" + System.currentTimeMillis() + ".wlw";
+		drive.upload(conflictName, packed);
+		return Upload.CONFLICT;
+	}
+
+	/** True if the cloud holds a copy this folder has not seen. */
+	public boolean outdated(Path world, Room room) throws IOException, InterruptedException {
+		DriveClient.Remote remote = drive.stat("worldlink-" + id(room) + ".wlw");
+		return remote != null && !remote.md5().equals(Files.readString(world.resolve(MARKER)));
+	}
+
 	/** Brings the folder up to the cloud copy. The world must not be open. */
 	public Download download(Path world, Path backup, Room room) throws IOException, InterruptedException {
 		DriveClient.Remote remote = drive.stat("worldlink-" + id(room) + ".wlw");

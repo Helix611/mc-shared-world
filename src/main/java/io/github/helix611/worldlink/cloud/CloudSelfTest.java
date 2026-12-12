@@ -29,6 +29,16 @@ public final class CloudSelfTest {
 			require(sync.download(first, dir.resolve("b3"), room) == CloudSync.Download.DOWNLOADED, "first computer catches up");
 			require(Files.readString(first.resolve("level.dat")).equals("two"), "newer world survived the stale upload");
 			require(Files.readString(dir.resolve("b3/level.dat")).equals("stale"), "stale world kept as backup");
+			CloudLock mine = new CloudLock(drive, room, "pc-1", "Alice");
+			CloudLock theirs = new CloudLock(drive, room, "pc-2", "Bob");
+			require(mine.acquire() == null, "first player takes the lock");
+			require("Alice".equals(theirs.acquire()), "second player is told who has it");
+			theirs.release();
+			require("Alice".equals(theirs.holder()), "another player cannot release it");
+			require(mine.acquire() == null, "owner refreshes it");
+			mine.release();
+			require(theirs.acquire() == null, "free after release");
+			theirs.release();
 			System.out.println("ALL PASSED");
 		} finally {
 			cleanUp(drive, "worldlink-" + CloudSync.id(room) + ".wlw");
