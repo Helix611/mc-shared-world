@@ -41,3 +41,4 @@ replay_*.log
 
 # Google OAuth client, not for the repository
 google-client.json
+yandex-client.json

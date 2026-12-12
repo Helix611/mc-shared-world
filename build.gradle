@@ -41,7 +41,7 @@ processResources {
 
 	// OAuth client for cloud saves. Not in git; without it the build works but has no cloud.
 	from(rootDir) {
-		include "google-client.json"
+		include "google-client.json", "yandex-client.json"
 	}
 }
 
@@ -63,12 +63,12 @@ tasks.register('cloudTest', JavaExec) {
 	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
 }
 
-// Signs in to Google and round-trips a test file on Drive: gradlew driveTest
-tasks.register('driveTest', JavaExec) {
+// Signs in and round-trips a test file in a cloud: gradlew storeTest --args=yandex
+tasks.register('storeTest', JavaExec) {
 	group = 'worldlink'
-	description = 'Checks Google sign-in and Drive upload/download.'
+	description = 'Checks cloud sign-in and upload/download. --args=google|yandex'
 	classpath = sourceSets.main.runtimeClasspath
-	mainClass = 'io.github.helix611.worldlink.cloud.DriveSelfTest'
+	mainClass = 'io.github.helix611.worldlink.cloud.StoreSelfTest'
 	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
 }
 
@@ -123,5 +123,13 @@ tasks.register('tunnelTest', JavaExec) {
 	description = 'Sends data through a local tunnel, with and without packet loss.'
 	classpath = sourceSets.main.runtimeClasspath
 	mainClass = 'io.github.helix611.worldlink.net.TunnelSelfTest'
+	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+}
+// Shows what the mod keeps in the signed-in Yandex Disk: gradlew cloudList
+tasks.register('cloudList', JavaExec) {
+	group = 'worldlink'
+	description = 'Lists the mod files in the Yandex Disk app folder.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'io.github.helix611.worldlink.cloud.CloudList'
 	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
 }

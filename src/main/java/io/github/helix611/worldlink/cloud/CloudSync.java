@@ -3,6 +3,7 @@ package io.github.helix611.worldlink.cloud;
 import io.github.helix611.worldlink.net.Room;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,7 +12,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 /**
- * Keeps a world folder and its copy on Drive in step. The folder remembers which cloud copy it came from, so an
+ * Keeps a world folder and its copy in the cloud in step. The folder remembers which cloud copy it came from, so an
  * outdated world never overwrites a newer one.
  */
 public final class CloudSync {
@@ -29,9 +30,9 @@ public final class CloudSync {
 
 	public enum Download { DOWNLOADED, UP_TO_DATE, NOT_IN_CLOUD }
 
-	private final DriveClient drive;
+	private final CloudStore drive;
 
-	public CloudSync(DriveClient drive) {
+	public CloudSync(CloudStore drive) {
 		this.drive = drive;
 	}
 
@@ -39,9 +40,27 @@ public final class CloudSync {
 		return Files.exists(world.resolve(MARKER));
 	}
 
+	/** Forgets which cloud copy the folder was in step with, for a move to another cloud. */
+	public static void reset(Path world) throws IOException {
+		Files.deleteIfExists(world.resolve(MARKER));
+	}
+
 	public static void enable(Path world) throws IOException {
 		if (!enabled(world)) {
 			Files.writeString(world.resolve(MARKER), "");
+		}
+	}
+
+	private static String md5(Path file) throws IOException {
+		try (InputStream in = Files.newInputStream(file)) {
+			MessageDigest digest = MessageDigest.getInstance("MD5");
+			byte[] buffer = new byte[1 << 16];
+			for (int n; (n = in.read(buffer)) > 0; ) {
+				digest.update(buffer, 0, n);
+			}
+			return HexFormat.of().formatHex(digest.digest());
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
 		}
 	}
 
@@ -59,14 +78,15 @@ public final class CloudSync {
 	/** Uploads an already packed world. On a conflict it is stored beside the newer copy, not over it. */
 	public Upload upload(Path packed, Path world, Room room) throws IOException, InterruptedException {
 		String name = "worldlink-" + id(room) + ".wlw";
-		DriveClient.Remote remote = drive.stat(name);
+		CloudStore.Remote remote = drive.stat(name);
 		if (remote != null && !remote.md5().equals(Files.readString(world.resolve(MARKER)))) {
 			conflictName = "worldlink-" + id(room) + "-conflict-" + System.currentTimeMillis() + ".wlw";
 			drive.upload(conflictName, packed);
 			return Upload.CONFLICT;
 		}
 		drive.upload(name, packed);
-		Files.writeString(world.resolve(MARKER), drive.stat(name).md5());
+		// Both clouds report the MD5 of the file, so it can be worked out here without asking again.
+		Files.writeString(world.resolve(MARKER), md5(packed));
 		return Upload.SAVED;
 	}
 
@@ -79,13 +99,13 @@ public final class CloudSync {
 
 	/** True if the cloud holds a copy this folder has not seen. */
 	public boolean outdated(Path world, Room room) throws IOException, InterruptedException {
-		DriveClient.Remote remote = drive.stat("worldlink-" + id(room) + ".wlw");
+		CloudStore.Remote remote = drive.stat("worldlink-" + id(room) + ".wlw");
 		return remote != null && !remote.md5().equals(Files.readString(world.resolve(MARKER)));
 	}
 
 	/** Brings the folder up to the cloud copy. The world must not be open. */
 	public Download download(Path world, Path backup, Room room) throws IOException, InterruptedException {
-		DriveClient.Remote remote = drive.stat("worldlink-" + id(room) + ".wlw");
+		CloudStore.Remote remote = drive.stat("worldlink-" + id(room) + ".wlw");
 		if (remote == null) {
 			return Download.NOT_IN_CLOUD;
 		}

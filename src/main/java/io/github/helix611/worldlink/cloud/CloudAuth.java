@@ -19,16 +19,10 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
-/**
- * Google sign-in with the device flow: the player opens a page in any browser and types a short code.
- * Only the {@code drive.file} scope is asked for, so the mod sees only the files it created itself.
- */
-public final class GoogleAuth {
-	private static final String SCOPE = "https://www.googleapis.com/auth/drive.file";
-	private static final String DEVICE_URL = "https://oauth2.googleapis.com/device/code";
-	private static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
-
+/** Sign-in with the device flow: the player opens a page in any browser and types a short code. */
+public final class CloudAuth {
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+	private final Provider provider;
 	private final Path tokenFile;
 	private final String clientId;
 	private final String clientSecret;
@@ -36,18 +30,23 @@ public final class GoogleAuth {
 	private String accessToken;
 	private long accessExpiresAt;
 
-	public GoogleAuth(Path tokenFile) throws IOException {
+	public CloudAuth(Provider provider, Path tokenFile) throws IOException {
+		this.provider = provider;
 		this.tokenFile = tokenFile;
-		try (InputStream in = GoogleAuth.class.getResourceAsStream("/google-client.json")) {
+		try (InputStream in = CloudAuth.class.getResourceAsStream("/" + provider.clientResource)) {
 			if (in == null) {
-				throw new IOException("This build has no google-client.json, so cloud saves are not available");
+				throw new IOException("This build has no " + provider.clientResource + ", so " + provider.title + " is not available");
 			}
 			JsonObject root = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-			// The downloaded file wraps the values in one object ("installed" or "web").
+			// Google's downloaded file wraps the values in one object ("installed" or "web").
 			JsonObject client = root.has("client_id") ? root : root.entrySet().iterator().next().getValue().getAsJsonObject();
 			clientId = client.get("client_id").getAsString();
 			clientSecret = client.get("client_secret").getAsString();
 		}
+	}
+
+	public Provider provider() {
+		return provider;
 	}
 
 	public boolean signedIn() {
@@ -61,9 +60,9 @@ public final class GoogleAuth {
 
 	/** Blocks until the player has entered the code. {@code showCode} gets the page address and the code. */
 	public void signIn(BiConsumer<String, String> showCode) throws IOException, InterruptedException {
-		JsonObject device = post(DEVICE_URL, Map.of("client_id", clientId, "scope", SCOPE));
+		JsonObject device = post(provider.deviceUrl, Map.of("client_id", clientId, "scope", provider.scope));
 		if (!device.has("device_code")) {
-			throw new IOException("Google refused to start the sign-in: " + error(device));
+			throw new IOException(provider.title + " refused to start the sign-in: " + error(device));
 		}
 		showCode.accept(device.get("verification_url").getAsString(), device.get("user_code").getAsString());
 
@@ -71,11 +70,8 @@ public final class GoogleAuth {
 		long deadline = System.currentTimeMillis() + device.get("expires_in").getAsLong() * 1000;
 		while (System.currentTimeMillis() < deadline) {
 			Thread.sleep(interval * 1000);
-			JsonObject token = post(TOKEN_URL, Map.of(
-					"client_id", clientId,
-					"client_secret", clientSecret,
-					"device_code", device.get("device_code").getAsString(),
-					"grant_type", "urn:ietf:params:oauth:grant-type:device_code"));
+			JsonObject token = post(provider.tokenUrl, provider.pollForm(clientId, clientSecret,
+					device.get("device_code").getAsString()));
 			if (token.has("access_token")) {
 				remember(token);
 				Files.createDirectories(tokenFile.toAbsolutePath().getParent());
@@ -92,22 +88,26 @@ public final class GoogleAuth {
 		throw new IOException("Sign-in code expired");
 	}
 
-	/** A short-lived token for Drive requests, renewed when needed. */
+	/** A short-lived token for cloud requests, renewed when needed. */
 	public synchronized String accessToken() throws IOException, InterruptedException {
 		if (accessToken != null && System.currentTimeMillis() < accessExpiresAt) {
 			return accessToken;
 		}
-		JsonObject token = post(TOKEN_URL, Map.of(
+		JsonObject token = post(provider.tokenUrl, Map.of(
 				"client_id", clientId,
 				"client_secret", clientSecret,
-				"refresh_token", Files.readString(tokenFile).trim(),
+				"refresh_token", refreshToken(),
 				"grant_type", "refresh_token"));
 		if (!token.has("access_token")) {
 			if (token.has("error") && token.get("error").getAsString().equals("invalid_grant")) {
 				Files.deleteIfExists(tokenFile);
-				throw new IOException("Google sign-in has expired, sign in again");
+				throw new IOException("Sign-in to " + provider.title + " has expired, sign in again");
 			}
 			throw new IOException("Could not renew the sign-in: " + error(token));
+		}
+		// Yandex may hand out a new refresh token; the old one then stops working.
+		if (token.has("refresh_token")) {
+			Files.writeString(tokenFile, token.get("refresh_token").getAsString());
 		}
 		remember(token);
 		return accessToken;
@@ -115,7 +115,8 @@ public final class GoogleAuth {
 
 	private synchronized void remember(JsonObject token) {
 		accessToken = token.get("access_token").getAsString();
-		accessExpiresAt = System.currentTimeMillis() + (token.get("expires_in").getAsLong() - 60) * 1000;
+		long lifetime = token.has("expires_in") ? token.get("expires_in").getAsLong() : 3600;
+		accessExpiresAt = System.currentTimeMillis() + Math.min(lifetime - 60, 3600) * 1000;
 	}
 
 	private JsonObject post(String url, Map<String, String> form) throws IOException, InterruptedException {

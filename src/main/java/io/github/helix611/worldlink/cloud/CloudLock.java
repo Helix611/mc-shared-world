@@ -15,12 +15,12 @@ public final class CloudLock {
 	/** A note not refreshed for this long was left by a game that crashed. */
 	private static final long STALE_MILLIS = 5 * 60_000;
 
-	private final DriveClient drive;
+	private final CloudStore drive;
 	private final String name;
 	private final String ownerId;
 	private final String ownerName;
 
-	public CloudLock(DriveClient drive, Room room, String ownerId, String ownerName) {
+	public CloudLock(CloudStore drive, Room room, String ownerId, String ownerName) {
 		this.drive = drive;
 		this.name = "worldlink-" + CloudSync.id(room) + ".lock";
 		this.ownerId = ownerId;

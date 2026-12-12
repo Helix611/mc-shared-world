@@ -17,22 +17,19 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 
 /** The few Google Drive calls the mod needs. Files are found by name. */
-public final class DriveClient {
+public final class DriveClient implements CloudStore {
 	private static final String FILES = "https://www.googleapis.com/drive/v3/files";
 	private static final String UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 
 	private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
-	private final GoogleAuth auth;
+	private final CloudAuth auth;
 
-	public DriveClient(GoogleAuth auth) {
+	public DriveClient(CloudAuth auth) {
 		this.auth = auth;
 	}
 
-	/** A file on Drive; {@code md5} changes whenever its contents do. */
-	public record Remote(String id, String md5) {
-	}
 
-	/** Returns the newest file with this name, or null. */
+	@Override
 	public Remote stat(String name) throws IOException, InterruptedException {
 		String query = "name='" + name.replace("\\", "\\\\").replace("'", "\\'") + "' and trashed=false";
 		String url = FILES + "?orderBy=modifiedTime%20desc&fields=files(id,md5Checksum)&q=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
@@ -46,14 +43,9 @@ public final class DriveClient {
 		return new Remote(file.get("id").getAsString(), file.get("md5Checksum").getAsString());
 	}
 
-	/** Returns the id of the newest file with this name, or null. */
-	public String find(String name) throws IOException, InterruptedException {
-		Remote remote = stat(name);
-		return remote == null ? null : remote.id();
-	}
 
-	/** Creates the file, or replaces its contents if one with this name exists. Returns its id. */
-	public String upload(String name, Path source) throws IOException, InterruptedException {
+	@Override
+	public void upload(String name, Path source) throws IOException, InterruptedException {
 		String id = find(name);
 		JsonObject metadata = new JsonObject();
 		if (id == null) {
@@ -75,10 +67,10 @@ public final class DriveClient {
 				.build();
 		HttpResponse<String> done = http.send(put, HttpResponse.BodyHandlers.ofString());
 		check(done.statusCode(), done.body());
-		return JsonParser.parseString(done.body()).getAsJsonObject().get("id").getAsString();
+
 	}
 
-	/** Writes to a temporary file first, so a broken download never replaces {@code target}. */
+	@Override
 	public void download(String id, Path target) throws IOException, InterruptedException {
 		Path part = target.resolveSibling(target.getFileName() + ".part");
 		HttpResponse<Path> response = http.send(request(FILES + "/" + id + "?alt=media").timeout(Duration.ofMinutes(30)).GET().build(),
@@ -91,6 +83,7 @@ public final class DriveClient {
 		Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
 	}
 
+	@Override
 	public void delete(String id) throws IOException, InterruptedException {
 		HttpResponse<String> response = http.send(request(FILES + "/" + id).DELETE().build(), HttpResponse.BodyHandlers.ofString());
 		check(response.statusCode(), response.body());

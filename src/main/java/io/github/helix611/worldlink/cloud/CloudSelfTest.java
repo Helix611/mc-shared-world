@@ -5,12 +5,13 @@ import io.github.helix611.worldlink.net.Room;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Two made-up computers sharing one world through the real Drive (sign in first with driveTest): gradlew cloudTest */
+/** Two made-up computers sharing one world through a real cloud: gradlew cloudTest --args=yandex */
 public final class CloudSelfTest {
 	public static void main(String[] args) throws Exception {
-		GoogleAuth auth = new GoogleAuth(Path.of(System.getProperty("user.home"), ".worldlink", "google-token"));
+		Provider provider = args.length > 0 ? Provider.parse(args[0]) : Provider.GOOGLE;
+		CloudAuth auth = StoreSelfTest.signedIn(provider);
 		require(auth.signedIn(), "signed in");
-		DriveClient drive = new DriveClient(auth);
+		CloudStore drive = provider.store(auth);
 		CloudSync sync = new CloudSync(drive);
 		Room room = Room.create();
 		Path dir = Files.createTempDirectory("worldlink-cloud");
@@ -39,7 +40,7 @@ public final class CloudSelfTest {
 			mine.release();
 			require(theirs.acquire() == null, "free after release");
 			theirs.release();
-			System.out.println("ALL PASSED");
+			System.out.println("ALL PASSED (" + provider.title + ")");
 		} finally {
 			cleanUp(drive, "worldlink-" + CloudSync.id(room) + ".wlw");
 			if (sync.conflictName() != null) {
@@ -56,7 +57,7 @@ public final class CloudSelfTest {
 		Files.delete(packed);
 	}
 
-	private static void cleanUp(DriveClient drive, String name) throws Exception {
+	private static void cleanUp(CloudStore drive, String name) throws Exception {
 		for (String id; (id = drive.find(name)) != null; ) {
 			drive.delete(id);
 		}

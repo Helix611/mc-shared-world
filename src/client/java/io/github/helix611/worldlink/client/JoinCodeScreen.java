@@ -1,11 +1,13 @@
 package io.github.helix611.worldlink.client;
 
 import io.github.helix611.worldlink.WorldLink;
+import io.github.helix611.worldlink.cloud.Provider;
 import io.github.helix611.worldlink.net.Room;
 import io.github.helix611.worldlink.net.TunnelGuest;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.Button;
@@ -19,7 +21,7 @@ import net.minecraft.network.chat.Component;
 
 /** The guest's side: paste the host's code, send back the reply code, and join when the link is up. */
 final class JoinCodeScreen extends Screen {
-	private enum State { ENTER_CODE, PREPARING, WAITING_FOR_HOST, CLOUD, FAILED }
+	private enum State { ENTER_CODE, PREPARING, WAITING_FOR_HOST, CHOOSE_CLOUD, CLOUD, FAILED }
 
 	private static final int WIDTH = 300;
 
@@ -72,6 +74,19 @@ final class JoinCodeScreen extends Screen {
 						.bounds(x + WIDTH / 2 + 2, y + 44, WIDTH / 2 - 2, 20).build());
 				addRenderableWidget(Button.builder(Component.literal("Скачать мир из облака"), b -> fetchWorld())
 						.bounds(x, y + 68, WIDTH, 20).build());
+			}
+			case CHOOSE_CLOUD -> {
+				text(Component.literal("В каком облаке лежит мир? Войти нужно будет один раз."), y);
+				int row = y + 30;
+				for (Provider provider : Provider.values()) {
+					addRenderableWidget(Button.builder(Component.literal(provider.title), b -> fetchFrom(List.of(provider)))
+							.bounds(x, row, WIDTH, 20).build());
+					row += 24;
+				}
+				addRenderableWidget(Button.builder(Component.literal("Назад"), b -> {
+					state = State.ENTER_CODE;
+					rebuildWidgets();
+				}).bounds(x, row + 6, WIDTH, 20).build());
 			}
 			case CLOUD -> {
 				text(Component.literal(cloudStatus), y);
@@ -170,10 +185,28 @@ final class JoinCodeScreen extends Screen {
 			rebuildWidgets();
 			return;
 		}
-		cloudStatus = "Связываюсь с Google...";
+		List<Provider> clouds;
+		try {
+			clouds = CloudControl.cloudsFor(typedCode.trim());
+		} catch (IllegalArgumentException e) {
+			cloudStatus = e.getMessage();
+			state = State.CLOUD;
+			rebuildWidgets();
+			return;
+		}
+		if (clouds.isEmpty()) {
+			state = State.CHOOSE_CLOUD;
+			rebuildWidgets();
+			return;
+		}
+		fetchFrom(clouds);
+	}
+
+	private void fetchFrom(List<Provider> clouds) {
+		cloudStatus = "Связываюсь с облаком...";
 		state = State.CLOUD;
 		rebuildWidgets();
-		CloudControl.fetch(typedCode.trim(), status -> {
+		CloudControl.fetch(typedCode.trim(), clouds, status -> {
 			cloudStatus = status;
 			if (minecraft.gui.screen() == this && state == State.CLOUD) {
 				rebuildWidgets();
