@@ -85,3 +85,11 @@ tasks.register('netDiag', JavaExec) {
 	mainClass = 'io.github.helix611.worldlink.net.NetDiagMain'
 	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
 }
+// Host and guest in one process, checks data through the tunnel: gradlew tunnelTest
+tasks.register('tunnelTest', JavaExec) {
+	group = 'worldlink'
+	description = 'Sends data through a local tunnel, with and without packet loss.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'io.github.helix611.worldlink.net.TunnelSelfTest'
+	jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+}

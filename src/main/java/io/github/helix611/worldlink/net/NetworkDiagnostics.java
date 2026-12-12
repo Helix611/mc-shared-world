@@ -250,7 +250,7 @@ public final class NetworkDiagnostics {
 		return Mapping.ENDPOINT_INDEPENDENT;
 	}
 
-	private static void localAddresses(List<InetAddress> v4, List<InetAddress> v6Global) {
+	static void localAddresses(List<InetAddress> v4, List<InetAddress> v6Global) {
 		try {
 			for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
 				if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) {
