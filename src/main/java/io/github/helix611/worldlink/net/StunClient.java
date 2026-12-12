@@ -63,6 +63,15 @@ public final class StunClient {
 		throw new SocketTimeoutException("No STUN reply from " + server);
 	}
 
+	/** A binding request whose answer nobody waits for. */
+	static DatagramPacket request(InetSocketAddress server) {
+		byte[] txId = new byte[12];
+		RANDOM.nextBytes(txId);
+		ByteBuffer b = ByteBuffer.allocate(20);
+		b.putShort(BINDING_REQUEST).putShort((short) 0).putInt(MAGIC_COOKIE).put(txId);
+		return new DatagramPacket(b.array(), 20, server);
+	}
+
 	static InetSocketAddress parse(byte[] data, int length, byte[] txId) {
 		if (length < 20) {
 			return null;

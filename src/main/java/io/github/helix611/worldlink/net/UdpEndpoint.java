@@ -34,6 +34,8 @@ public final class UdpEndpoint implements AutoCloseable {
 	private final DatagramSocket socket;
 	final Map<Long, Session> sessions = new ConcurrentHashMap<>();
 	private volatile boolean closed;
+	/** The STUN server that told us our public address; pinged so the NAT keeps that mapping. */
+	private volatile InetSocketAddress keepAliveServer;
 	/** For tests only: share of outgoing packets to drop on purpose. */
 	volatile double dropRate;
 
@@ -75,8 +77,12 @@ public final class UdpEndpoint implements AutoCloseable {
 			try {
 				for (InetAddress ip : InetAddress.getAllByName(s[0])) {
 					if (family.isInstance(ip)) {
-						InetSocketAddress mapped = StunClient.query(socket, new InetSocketAddress(ip, Integer.parseInt(s[1])), 2, 500);
+						InetSocketAddress server = new InetSocketAddress(ip, Integer.parseInt(s[1]));
+						InetSocketAddress mapped = StunClient.query(socket, server, 2, 500);
 						if (family.isInstance(mapped.getAddress())) {
+							if (family == Inet4Address.class) {
+								keepAliveServer = server;
+							}
 							return mapped;
 						}
 					}
@@ -141,8 +147,17 @@ public final class UdpEndpoint implements AutoCloseable {
 	}
 
 	private void tickLoop() {
+		long lastKeepAlive = System.nanoTime();
 		while (!closed) {
 			long now = System.nanoTime();
+			if (keepAliveServer != null && now - lastKeepAlive > 15_000_000_000L) {
+				lastKeepAlive = now;
+				try {
+					socket.send(StunClient.request(keepAliveServer));
+				} catch (IOException e) {
+					// try again next time
+				}
+			}
 			for (Session s : sessions.values()) {
 				s.tick(now);
 			}

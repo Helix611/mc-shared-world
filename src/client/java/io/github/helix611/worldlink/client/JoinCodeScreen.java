@@ -1,8 +1,13 @@
 package io.github.helix611.worldlink.client;
 
 import io.github.helix611.worldlink.WorldLink;
+import io.github.helix611.worldlink.net.Room;
 import io.github.helix611.worldlink.net.TunnelGuest;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
@@ -25,7 +30,7 @@ final class JoinCodeScreen extends Screen {
 	private volatile State state = State.ENTER_CODE;
 	private State shown;
 	private volatile String error = "";
-	private String typedCode = "";
+	private String typedCode = lastRoomCode();
 	private TunnelGuest guest;
 
 	JoinCodeScreen(Screen parent) {
@@ -49,18 +54,18 @@ final class JoinCodeScreen extends Screen {
 		y += 24;
 		switch (state) {
 			case ENTER_CODE -> {
-				text(Component.literal("Вставь код, который прислал хост (Ctrl+V):"), y);
-				EditBox box = addRenderableWidget(new EditBox(font, x, y + 14, WIDTH, 20, Component.literal("Код хоста")));
+				text(Component.literal("Вставь код мира от друга (Ctrl+V):"), y);
+				EditBox box = addRenderableWidget(new EditBox(font, x, y + 14, WIDTH, 20, Component.literal("Код мира")));
 				box.setMaxLength(512);
 				box.setValue(typedCode);
 				box.setResponder(v -> typedCode = v);
 				setInitialFocus(box);
-				addRenderableWidget(Button.builder(Component.literal("Далее"), b -> startGuest())
+				addRenderableWidget(Button.builder(Component.literal("Зайти"), b -> startGuest())
 						.bounds(x, y + 44, WIDTH / 2 - 2, 20).build());
 				addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
 						.bounds(x + WIDTH / 2 + 2, y + 44, WIDTH / 2 - 2, 20).build());
 			}
-			case PREPARING -> text(Component.literal("Готовлю подключение..."), y);
+			case PREPARING -> text(Component.literal("Ищу друга и подключаюсь..."), y);
 			case WAITING_FOR_HOST -> {
 				text(Component.literal("Отправь хосту этот ответный код (уже скопирован).\n"
 						+ "Хост вводит в чат: /worldlink accept <код>"), y);
@@ -99,17 +104,26 @@ final class JoinCodeScreen extends Screen {
 		}
 		state = State.PREPARING;
 		rebuildWidgets();
+		// a world code joins by itself; a WLH- code is the manual exchange
+		boolean manual = code.startsWith("WLH-");
+		String playerName = minecraft.getUser().getName();
 		CompletableFuture.supplyAsync(() -> {
 			try {
-				return TunnelGuest.start(code);
+				if (manual) {
+					return TunnelGuest.start(code);
+				}
+				Room room = Room.parse(code);
+				TunnelGuest joined = TunnelGuest.join(room, playerName);
+				rememberRoomCode(room.code());
+				return joined;
 			} catch (IllegalArgumentException e) {
 				throw e;
 			} catch (Exception e) {
-				throw new RuntimeException("Сеть недоступна: " + e.getMessage(), e);
+				throw new RuntimeException(e.getMessage(), e);
 			}
 		}).whenComplete((g, err) -> minecraft.execute(() -> {
 			if (err != null) {
-				fail("Код не подошёл: " + rootMessage(err));
+				fail(rootMessage(err));
 				return;
 			}
 			if (minecraft.gui.screen() != this) {
@@ -117,8 +131,10 @@ final class JoinCodeScreen extends Screen {
 				return;
 			}
 			guest = g;
-			minecraft.keyboardHandler.setClipboard(g.replyCode());
-			state = State.WAITING_FOR_HOST;
+			if (manual) {
+				minecraft.keyboardHandler.setClipboard(g.replyCode());
+				state = State.WAITING_FOR_HOST;
+			}
 			g.connected().whenComplete((path, linkErr) -> minecraft.execute(() -> {
 				if (guest != g) {
 					return;
@@ -142,6 +158,26 @@ final class JoinCodeScreen extends Screen {
 		WorldLink.LOGGER.info("Direct link is up, joining through {}", address);
 		ConnectScreen.startConnecting(parent, minecraft, ServerAddress.parseString(address),
 				new ServerData("WorldLink", address, ServerData.Type.OTHER), false, null);
+	}
+
+	private static Path lastRoomFile() {
+		return FabricLoader.getInstance().getConfigDir().resolve("worldlink-last.txt");
+	}
+
+	private static String lastRoomCode() {
+		try {
+			return Files.exists(lastRoomFile()) ? Files.readString(lastRoomFile()).trim() : "";
+		} catch (IOException e) {
+			return "";
+		}
+	}
+
+	private static void rememberRoomCode(String code) {
+		try {
+			Files.writeString(lastRoomFile(), code);
+		} catch (IOException e) {
+			WorldLink.LOGGER.warn("Could not remember the world code", e);
+		}
 	}
 
 	private void fail(String message) {

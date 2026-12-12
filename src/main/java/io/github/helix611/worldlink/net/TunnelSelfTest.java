@@ -23,7 +23,8 @@ public final class TunnelSelfTest {
 		try (ServerSocket echo = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
 			Thread.ofPlatform().daemon().start(() -> echoLoop(echo));
 			boolean ok = run(echo.getLocalPort(), 0.0, 20 << 20, 2)
-					& run(echo.getLocalPort(), 0.05, 8 << 20, 2);
+					& run(echo.getLocalPort(), 0.05, 8 << 20, 2)
+					& runRoom(echo.getLocalPort());
 			System.out.println(ok ? "ALL PASSED" : "FAILED");
 			System.exit(ok ? 0 : 1);
 		}
@@ -69,6 +70,28 @@ public final class TunnelSelfTest {
 				double secs = (System.nanoTime() - start) / 1e9;
 				System.out.printf("%s in %.1f s, %.1f MB/s each way%n", ok ? "OK" : "DATA MISMATCH", secs,
 						connections * (bytes / 1048576.0) / secs);
+				return ok;
+			}
+		} catch (Exception e) {
+			System.out.println("ERROR: " + e);
+			return false;
+		}
+	}
+
+	/** The whole path by world code, through the real meeting servers. */
+	private static boolean runRoom(int echoPort) {
+		System.out.println("-- join by world code --");
+		Room room = Room.create();
+		try (TunnelHost host = TunnelHost.start(echoPort)) {
+			CompletableFuture<String> seen = new CompletableFuture<>();
+			host.openRoom(room, (name, link) -> seen.complete(name));
+			long start = System.nanoTime();
+			try (TunnelGuest guest = TunnelGuest.join(Room.parse(room.code().toLowerCase()), "Tester_1")) {
+				guest.connected().get(15, TimeUnit.SECONDS);
+				System.out.printf("connected in %.1f s, host saw %s%n", (System.nanoTime() - start) / 1e9,
+						seen.get(5, TimeUnit.SECONDS));
+				boolean ok = roundTrip(guest.localPort(), 1 << 20, 7);
+				System.out.println(ok ? "OK" : "DATA MISMATCH");
 				return ok;
 			}
 		} catch (Exception e) {

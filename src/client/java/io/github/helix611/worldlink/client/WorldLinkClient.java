@@ -25,6 +25,10 @@ public class WorldLinkClient implements ClientModInitializer {
 							HostControl.host(ctx.getSource());
 							return 1;
 						}))
+						.then(ClientCommands.literal("code").executes(ctx -> {
+							HostControl.showManualCode(ctx.getSource());
+							return 1;
+						}))
 						.then(ClientCommands.literal("accept")
 								.then(ClientCommands.argument("code", StringArgumentType.greedyString()).executes(ctx -> {
 									HostControl.accept(ctx.getSource(), StringArgumentType.getString(ctx, "code"));
