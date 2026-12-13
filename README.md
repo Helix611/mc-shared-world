@@ -37,7 +37,7 @@
 
 ## Нашли ошибку?
 
-Пишите в Discord: **helix0611_70294** или в [Issues](https://github.com/Helix611/mc-shared-world/issues). Приложите `logs/latest.log` из папки игры.
+Пишите в Discord: **helix0611_70294** или в [Issues](https://github.com/Helix611/WorldLink/issues). Приложите `logs/latest.log` из папки игры.
 
 ## Сборка
 
@@ -65,4 +65,4 @@ A Fabric mod for Minecraft 26.3: play in one world with friends without a server
 
 Install Fabric Loader 0.19.3+ and Fabric API for 26.3, put WorldLink in `mods`. The host types `/worldlink host` once and sends the world code; the friend uses Multiplayer → WorldLink. Type `/worldlink` in game for all commands.
 
-Bugs: Discord **helix0611_70294** or [Issues](https://github.com/Helix611/mc-shared-world/issues). License: [GPL-3.0](LICENSE).
+Bugs: Discord **helix0611_70294** or [Issues](https://github.com/Helix611/WorldLink/issues). License: [GPL-3.0](LICENSE).

@@ -20,10 +20,10 @@ Give a friend access with `/worldlink trust <name>`, and they can download the w
 Minecraft 26.3, Fabric Loader 0.19.3+, Fabric API. **Everyone who plays together needs the mod.**
 
 ## Bugs and questions
-Discord: **helix0611_70294** · [GitHub Issues](https://github.com/Helix611/mc-shared-world/issues)
+Discord: **helix0611_70294** · [GitHub Issues](https://github.com/Helix611/WorldLink/issues)
 Please attach `logs/latest.log`.
 
-[Privacy policy](https://helix611.github.io/worldlink/privacy.html) · Source code: [GitHub](https://github.com/Helix611/mc-shared-world) (GPL-3.0)
+[Privacy policy](https://helix611.github.io/worldlink/privacy.html) · Source code: [GitHub](https://github.com/Helix611/WorldLink) (GPL-3.0)
 
 ---
 
