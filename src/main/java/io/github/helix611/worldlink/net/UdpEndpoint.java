@@ -40,9 +40,25 @@ public final class UdpEndpoint implements AutoCloseable {
 	volatile double dropRate;
 
 	public UdpEndpoint() throws SocketException {
-		socket = new DatagramSocket(0);
+		socket = openSocket();
 		socket.setReceiveBufferSize(4 << 20);
 		socket.setSendBufferSize(4 << 20);
+	}
+
+	/**
+	 * Picks a port below 50000. Windows hands out 49152-65535 by itself, and DPI bypass tools such as zapret
+	 * rewrite UDP on 50000-65535 (the Discord voice range), which breaks hole punching.
+	 */
+	private static DatagramSocket openSocket() throws SocketException {
+		for (int i = 0; i < 20; i++) {
+			int port = java.util.concurrent.ThreadLocalRandom.current().nextInt(20000, 49000);
+			try {
+				return new DatagramSocket(port);
+			} catch (SocketException busy) {
+				// taken, try another one
+			}
+		}
+		return new DatagramSocket(0);
 	}
 
 	/**

@@ -21,6 +21,8 @@ import net.minecraft.world.level.storage.LevelResource;
 /** The host's side in game: opens the world and hands out the code. */
 final class HostControl {
 	static final String CODE_FILE = "worldlink.txt";
+	/** Holds "licensed" when only Mojang-checked accounts may join; missing means anyone with the code. */
+	static final String ACCOUNTS_FILE = "worldlink-accounts.txt";
 
 	private static TunnelHost host;
 	private static Room room;
@@ -48,7 +50,13 @@ final class HostControl {
 			source.sendError(Component.literal("Не получилось открыть мир для сети."));
 			return;
 		}
+		applyAccounts(server);
 		int port = server.getPort();
+		try {
+			Files.writeString(server.getWorldPath(LevelResource.ROOT).resolve(OPEN_FILE), "open");
+		} catch (IOException e) {
+			WorldLink.LOGGER.warn("Could not mark the world open", e);
+		}
 		Room worldRoom;
 		try {
 			worldRoom = loadRoom(server.getWorldPath(LevelResource.ROOT).resolve(CODE_FILE));
@@ -97,6 +105,93 @@ final class HostControl {
 	private record Started(TunnelHost host, String problem) {
 	}
 
+	/**
+	 * Written by /worldlink host, removed by /worldlink stop. A world with it opens for friends by itself;
+	 * a world only played alone (even one kept in the cloud) never does. It travels with the world to the next host.
+	 */
+	static final String OPEN_FILE = "worldlink-open.txt";
+
+	static boolean opensByItself(Path world) {
+		return Files.exists(world.resolve(OPEN_FILE));
+	}
+
+	/** /worldlink stop: closes the way in and keeps it closed next time too. */
+	static void stopByPlayer() {
+		IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
+		if (server != null) {
+			try {
+				Files.deleteIfExists(server.getWorldPath(LevelResource.ROOT).resolve(OPEN_FILE));
+			} catch (IOException e) {
+				WorldLink.LOGGER.warn("Could not unmark the world", e);
+			}
+		}
+		stop();
+	}
+
+	/** Opens a shared world for friends by itself when it loads, so /worldlink host is needed only once. */
+	static void hostQuietly() {
+		Minecraft mc = Minecraft.getInstance();
+		if (host != null || starting || mc.getConnection() == null) {
+			return;
+		}
+		// Fabric makes the chat's command source a FabricClientCommandSource
+		host((FabricClientCommandSource) mc.getConnection().getSuggestionsProvider());
+	}
+
+	private static boolean licensedOnly(MinecraftServer server) {
+		try {
+			Path file = server.getWorldPath(LevelResource.ROOT).resolve(ACCOUNTS_FILE);
+			return Files.exists(file) && Files.readString(file).trim().equals("licensed");
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
+	/**
+	 * By default the world lets in any account, also from launchers without a Mojang login:
+	 * the world code already keeps strangers out. Only new logins are affected.
+	 */
+	private static void applyAccounts(MinecraftServer server) {
+		server.setUsesAuthentication(licensedOnly(server));
+	}
+
+	static void accounts(FabricClientCommandSource source, String mode) {
+		IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
+		if (server == null) {
+			source.sendError(Component.literal("Это работает только в твоём одиночном мире."));
+			return;
+		}
+		if (mode != null) {
+			if (!mode.equals("any") && !mode.equals("licensed")) {
+				source.sendError(Component.literal("Напиши /worldlink accounts any или /worldlink accounts licensed"));
+				return;
+			}
+			Path file = server.getWorldPath(LevelResource.ROOT).resolve(ACCOUNTS_FILE);
+			try {
+				if (mode.equals("licensed")) {
+					Files.writeString(file, "licensed");
+				} else {
+					Files.deleteIfExists(file);
+				}
+			} catch (IOException e) {
+				source.sendError(Component.literal("Не получилось сохранить: " + e.getMessage()));
+				return;
+			}
+			if (server.isPublished()) {
+				applyAccounts(server);
+			}
+		}
+		if (licensedOnly(server)) {
+			source.sendFeedback(Component.literal("В этот мир пускаются только лицензионные аккаунты. "
+					+ "Пускать всех: /worldlink accounts any"));
+		} else {
+			source.sendFeedback(Component.literal("В этот мир пускаются любые аккаунты, и с пиратских лаунчеров тоже. "
+					+ "Только лицензия: /worldlink accounts licensed"));
+		}
+		source.sendFeedback(Component.literal("Не переключай без нужды: у лицензионных игроков вещи и позиция "
+				+ "в разных режимах хранятся отдельно.").withStyle(ChatFormatting.GRAY));
+	}
+
 	/** The world keeps its code in its own folder, so it stays the same and moves with the world. */
 	static Room loadRoom(Path file) throws IOException {
 		if (Files.exists(file)) {
@@ -118,7 +213,7 @@ final class HostControl {
 		}
 		showCopyable(source, "Код этого мира (скопирован). Он постоянный, другу хватит отправить один раз:", room.code());
 		source.sendFeedback(Component.literal("Друг вставляет его в «Сетевая игра» → WorldLink. "
-				+ "Заходить сможет, пока ты в мире и написал /worldlink host.").withStyle(ChatFormatting.GRAY));
+				+ "Теперь этот мир будет открываться для друзей сам, когда ты в него заходишь. /worldlink stop - закрыть.").withStyle(ChatFormatting.GRAY));
 	}
 
 	private static void report(FabricClientCommandSource source, String name, CompletableFuture<?> link) {

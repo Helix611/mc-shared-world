@@ -24,10 +24,37 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 public class WorldLinkClient implements ClientModInitializer {
+	private static void showCommands(FabricClientCommandSource source) {
+		source.sendFeedback(Component.literal("Команды WorldLink:"));
+		for (String line : List.of(
+				"/worldlink host - открыть мир для друзей и показать код",
+				"/worldlink stop - закрыть вход",
+				"/worldlink cloud - хранить мир в облаке",
+				"/worldlink trust ник - дать другу хостить мир без тебя",
+				"/worldlink accounts - кого пускать: любые аккаунты или только лицензию",
+				"/worldlink netcheck - проверить сеть",
+				"/worldlink code и accept - обмен кодами вручную")) {
+			source.sendFeedback(Component.literal(line).withStyle(net.minecraft.ChatFormatting.GRAY));
+		}
+	}
+
 	@Override
 	public void onInitializeClient() {
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(
 				ClientCommands.literal("worldlink")
+						.executes(ctx -> {
+							showCommands(ctx.getSource());
+							return 1;
+						})
+						.then(ClientCommands.literal("accounts")
+								.then(ClientCommands.argument("mode", StringArgumentType.word()).executes(ctx -> {
+									HostControl.accounts(ctx.getSource(), StringArgumentType.getString(ctx, "mode"));
+									return 1;
+								}))
+								.executes(ctx -> {
+									HostControl.accounts(ctx.getSource(), null);
+									return 1;
+								}))
 						.then(ClientCommands.literal("host").executes(ctx -> {
 							HostControl.host(ctx.getSource());
 							return 1;
@@ -42,8 +69,9 @@ public class WorldLinkClient implements ClientModInitializer {
 									return 1;
 								})))
 						.then(ClientCommands.literal("stop").executes(ctx -> {
-							HostControl.stop();
-							ctx.getSource().sendFeedback(Component.literal("Друзья больше не смогут зайти по коду."));
+							HostControl.stopByPlayer();
+							ctx.getSource().sendFeedback(Component.literal("Друзья больше не смогут зайти по коду. "
+									+ "Мир не будет открываться сам, пока снова не напишешь /worldlink host."));
 							return 1;
 						}))
 						.then(ClientCommands.literal("cloud")

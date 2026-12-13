@@ -36,9 +36,28 @@ final class JoinCodeScreen extends Screen {
 	private String typedCode = lastRoomCode();
 	private TunnelGuest guest;
 
+	/** Started by itself once shown: joining the host, or fetching from the given cloud. */
+	private Runnable autoStart;
+
 	JoinCodeScreen(Screen parent) {
 		super(Component.literal("WorldLink: зайти к другу"));
 		this.parent = parent;
+	}
+
+	/** Opens the screen and joins the world with this code right away. */
+	static JoinCodeScreen joining(Screen parent, String code) {
+		JoinCodeScreen s = new JoinCodeScreen(parent);
+		s.typedCode = code;
+		s.autoStart = s::startGuest;
+		return s;
+	}
+
+	/** Opens the screen and downloads the world with this code from the cloud right away. */
+	static JoinCodeScreen fetching(Screen parent, String code, Provider provider) {
+		JoinCodeScreen s = new JoinCodeScreen(parent);
+		s.typedCode = code;
+		s.autoStart = () -> s.fetchFrom(List.of(provider));
+		return s;
 	}
 
 	/** True while playing in a world joined with this code. */
@@ -259,6 +278,11 @@ final class JoinCodeScreen extends Screen {
 	@Override
 	public void tick() {
 		super.tick();
+		if (autoStart != null) {
+			Runnable start = autoStart;
+			autoStart = null;
+			start.run();
+		}
 		if (shown != state) {
 			rebuildWidgets();
 		}

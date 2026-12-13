@@ -60,6 +60,8 @@ final class CloudControl {
 	private static CloudLock lock;
 	private static ScheduledFuture<?> refresh;
 	private static String otherPlayer;
+	/** Set when the player leaves only to join the host or to fetch a newer copy: the world was not played. */
+	private static volatile boolean skipUpload;
 
 	private static ExecutorService queue() {
 		ThreadPoolExecutor queue = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
@@ -184,6 +186,9 @@ final class CloudControl {
 	static void opened(MinecraftServer server) {
 		Path world = worldPath(server);
 		if (!CloudSync.enabled(world)) {
+			if (HostControl.opensByItself(world)) {
+				whenInWorld(server, HostControl::hostQuietly);
+			}
 			return;
 		}
 		String player = Minecraft.getInstance().getUser().getName();
@@ -198,7 +203,7 @@ final class CloudControl {
 				String other = taken.acquire();
 				if (other != null) {
 					otherPlayer = other;
-					toast("Этот мир сейчас открыт: " + other, "Твои изменения сохранятся только отдельной копией.");
+					whenInWorld(server, () -> askToJoin(other, room));
 					return;
 				}
 				lock = taken;
@@ -212,13 +217,70 @@ final class CloudControl {
 					}
 				}), CloudLock.REFRESH_SECONDS, CloudLock.REFRESH_SECONDS, TimeUnit.SECONDS);
 				if (new CloudSync(store).outdated(world, room)) {
-					toast("В облаке мир новее!", "Выйди и скачай его, прежде чем играть.");
+					whenInWorld(server, () -> askToFetch(room, provider, HostControl.opensByItself(world)));
+				} else if (HostControl.opensByItself(world)) {
+					// a shared world opens for friends by itself, so whoever comes later can just join
+					whenInWorld(server, HostControl::hostQuietly);
 				}
 			} catch (Exception e) {
 				WorldLink.LOGGER.warn("Could not check the cloud", e);
 				toast("Нет связи с облаком", e.getMessage());
 			}
 		});
+	}
+
+	/** Runs the action on the game thread once the player stands in this world; the server starts earlier. */
+	private static void whenInWorld(MinecraftServer server, Runnable action) {
+		Minecraft mc = Minecraft.getInstance();
+		int[] tries = {0};
+		ScheduledFuture<?>[] poll = new ScheduledFuture<?>[1];
+		poll[0] = TIMER.scheduleAtFixedRate(() -> mc.execute(() -> {
+			if (poll[0] == null || poll[0].isCancelled()) {
+				return;
+			}
+			if (mc.getSingleplayerServer() != server || ++tries[0] > 120) {
+				poll[0].cancel(false);
+			} else if (mc.player != null && mc.gui.screen() == null) {
+				poll[0].cancel(false);
+				action.run();
+			}
+		}), 500, 500, TimeUnit.MILLISECONDS);
+	}
+
+	private static void askToJoin(String other, Room room) {
+		Minecraft mc = Minecraft.getInstance();
+		mc.setScreenAndShow(new NoticeScreen("Этот мир сейчас открыт у " + other,
+				"Можно зайти к нему и играть вместе. Если играть отдельно, твои изменения сохранятся "
+						+ "только отдельной копией, основной мир останется у " + other + ".",
+				List.of(new NoticeScreen.Choice("Зайти к " + other, () -> leaveFor(
+								JoinCodeScreen.joining(multiplayerMenu(), room.code()))),
+						new NoticeScreen.Choice("Играть отдельно", () -> mc.setScreenAndShow(null)))));
+	}
+
+	private static void askToFetch(Room room, Provider provider, boolean open) {
+		Minecraft mc = Minecraft.getInstance();
+		mc.setScreenAndShow(new NoticeScreen("В облаке мир новее",
+				"Пока тебя не было, в этом мире играли. Скачай новую версию, иначе твоя "
+						+ "сохранится только отдельной копией. Нынешняя останется в worldlink-backups.",
+				List.of(new NoticeScreen.Choice("Выйти и скачать", () -> leaveFor(
+								JoinCodeScreen.fetching(multiplayerMenu(), room.code(), provider))),
+						new NoticeScreen.Choice("Играть эту версию", () -> {
+							mc.setScreenAndShow(null);
+							if (open) {
+								HostControl.hostQuietly();
+							}
+						}))));
+	}
+
+	private static net.minecraft.client.gui.screens.Screen multiplayerMenu() {
+		return new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(
+				new net.minecraft.client.gui.screens.TitleScreen());
+	}
+
+	/** Leaves the world without sending it to the cloud: nothing was played in it. */
+	private static void leaveFor(net.minecraft.client.gui.screens.Screen next) {
+		skipUpload = true;
+		Minecraft.getInstance().disconnect(next, false);
 	}
 
 	private static void stopRefreshing() {
@@ -299,6 +361,22 @@ final class CloudControl {
 	static void worldClosed(MinecraftServer server) {
 		Path world = worldPath(server);
 		if (!CloudSync.enabled(world)) {
+			return;
+		}
+		if (skipUpload) {
+			skipUpload = false;
+			QUEUE.execute(() -> {
+				CloudLock taken = lock;
+				otherPlayer = null;
+				stopRefreshing();
+				try {
+					if (taken != null) {
+						taken.release();
+					}
+				} catch (Exception e) {
+					WorldLink.LOGGER.warn("Could not release the world lock", e);
+				}
+			});
 			return;
 		}
 		try {
