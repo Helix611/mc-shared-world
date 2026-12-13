@@ -7,7 +7,12 @@
 	"authors": [
 		"Helix611"
 	],
-	"license": "All-Rights-Reserved",
+	"contact": {
+		"homepage": "https://helix611.github.io/worldlink/",
+		"sources": "https://github.com/Helix611/mc-shared-world",
+		"issues": "https://github.com/Helix611/mc-shared-world/issues"
+	},
+	"license": "GPL-3.0-only",
 	"icon": "assets/worldlink/icon.png",
 	"environment": "*",
 	"entrypoints": {
